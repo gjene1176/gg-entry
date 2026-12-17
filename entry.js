@@ -32,7 +32,13 @@
 
   // ---------- 表示 ----------
   $('ttl').textContent = CF.title || 'マスリ編成 応募ページ'; document.title = $('ttl').textContent;
+  // 受付の締切（config.js の closeAt）。過ぎたら送る・コードのコピーを止める。開いたままでも締切で切り替わる
+  const closeT = CF.closeAt ? Date.parse(CF.closeAt) : NaN;
+  const closed = () => Date.now() >= closeT;
+  const CLOSED_MSG = '応募の受付は終了しました。たくさんのご応募ありがとうございました。';
   $('lead').textContent = CF.note || '';
+  const lim = document.createElement('p'); lim.id = 'limit'; lim.style.cssText = 'font-weight:bold;margin:4px 0';
+  if (CF.closeAt) $('lead').before(lim);
   const hasForm = !!(CF.formUrl && CF.entryCode);
   $('howto').textContent = hasForm ? '「フォームを開いて送る」を押すと、中身が入った Google フォームが開きます。フォームの「送信」を押すと応募が済みます。'
     : '（フォームの準備中：今は編成コードをコピーして、案内された所に貼ってください）';
@@ -71,6 +77,12 @@
     return [HEAD, `S:${sp.id} ${sp.name}`].concat(ST.rows.map((r, i) => { const u = U.get(r.unit), c = charOf(r); return `${i + 1}:${u.id}/${c.id} ${u.name}／${c.name}`; })).join('\n');
   }
   function check() {
+    if (closed()) {
+      lim.textContent = CLOSED_MSG; lim.className = 'err';
+      $('chk').innerHTML = `<div class="err">${esc(CLOSED_MSG)}</div>`; $('howto').textContent = '';
+      $('code').value = ''; $('copy').disabled = true; $('send').disabled = true; $('send').textContent = '受付は終了しました'; return;
+    }
+    lim.textContent = '受付は ' + (CF.closeLabel || '') + ' まで';
     const p = problems();
     $('chk').innerHTML = p.length ? `<div class="err">${esc(p.join('\n'))}</div>` : '<span class="ok">この編成で応募できます。</span>';
     $('code').value = p.length ? '' : code();
@@ -88,6 +100,7 @@
   }
   $('copy').onclick = copyCode;
   $('send').onclick = async () => {
+    if (closed()) { check(); return; }
     if (problems().length) return;
     if (!hasForm) { await copyCode(); $('code').closest('details').open = true; return; }
     location.href = formUrl();
@@ -148,4 +161,5 @@
   };
   document.addEventListener('click', e => { const s = e.target.closest('.slot'); if (s) open(s.dataset.k, +s.dataset.i); });
   draw();
+  if (CF.closeAt) setInterval(() => { if (closed() && !$('copy').disabled) check(); }, 5000);
 })();
